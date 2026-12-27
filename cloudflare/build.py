@@ -10,7 +10,7 @@ out = root / 'cloudflare/public'
 for name in ('styles.css', 'app.js'):
     shutil.copyfile(source / name, out / 'static' / name)
 html = (source / 'index.html').read_text()
-html = html.replace('<head>', '<head><script>window.CST_REMOTE = true;</script>')
+html = html.replace('<head>', '<head><script>window.CST_REMOTE = true; window.CST_READ_ONLY = true; document.documentElement.classList.add("read-only");</script>')
 for name in ('styles.css', 'app.js'):
     digest = hashlib.sha256((source / name).read_bytes()).hexdigest()[:16]
     html = html.replace('/static/' + name, '/static/' + name + '?v=' + digest)

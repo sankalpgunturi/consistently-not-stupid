@@ -35,9 +35,18 @@ const knobDrafts = new Map();
 let knobBusy = false;
 let knobRenderStamp = "";
 let liveAwaiting = false;
+const readOnly = () => Boolean(window.CST_READ_ONLY || state?.read_only);
+
+function applyReadOnly() {
+  if (!readOnly()) return;
+  document.documentElement.classList.add("read-only");
+  const badge = $("read-only");
+  if (badge) badge.classList.remove("hidden");
+}
 
 function render(next) {
   state = next;
+  applyReadOnly();
   if (pendingCommand && next.last_command?.id === pendingCommand) {
     pendingCommand = null;
     lastStamp = "";
@@ -51,16 +60,18 @@ function render(next) {
   }
   const book = next.book || {};
   $("next").textContent = next.status === "scanning" ? "Reading the books" : `Next scan ${countdown(next.next_scan_at)}`;
-  $("pause").textContent = next.operator_pause ? "Resume buys" : "Pause buys";
-  const liveButton = $("live");
-  if (next.mode === "live") {
-    liveButton.disabled = true;
-    liveButton.textContent = `Live · ${money(next.live_budget || 0, 0)}`;
-    liveButton.title = "Live trading is on for this amount.";
-  } else {
-    liveButton.disabled = false;
-    liveButton.textContent = "Switch to live trading";
-    liveButton.title = "Place real Kalshi orders up to an amount you approve.";
+  if (!readOnly()) {
+    $("pause").textContent = next.operator_pause ? "Resume buys" : "Pause buys";
+    const liveButton = $("live");
+    if (next.mode === "live") {
+      liveButton.disabled = true;
+      liveButton.textContent = `Live · ${money(next.live_budget || 0, 0)}`;
+      liveButton.title = "Live trading is on for this amount.";
+    } else {
+      liveButton.disabled = false;
+      liveButton.textContent = "Switch to live trading";
+      liveButton.title = "Place real Kalshi orders up to an amount you approve.";
+    }
   }
   const modeNote = $("mode-note");
   if (modeNote) {
@@ -143,14 +154,14 @@ function render(next) {
 
 function renderKnobs(rows) {
   // Do not replace focused/dragged controls when only market data changes.
-  const stamp = JSON.stringify({rows, disabled: knobBusy || Boolean(pendingCommand)});
+  const stamp = JSON.stringify({rows, disabled: knobBusy || Boolean(pendingCommand), readOnly: readOnly()});
   if (stamp === knobRenderStamp) return;
   knobRenderStamp = stamp;
   $("knobs").innerHTML = rows.filter(row => row.key !== "amount_per_bet" || !rows.some(r => r.key === "all_in" && r.value)).map(row => {
     let draft = knobDrafts.get(row.key);
     if (draft && draft.current !== row.value) { knobDrafts.delete(row.key); draft = null; }
     const value = draft?.value ?? row.value;
-    const adjustable = row.adjustable !== false && Number.isFinite(row.step);
+    const adjustable = !readOnly() && row.adjustable !== false && Number.isFinite(row.step);
     const changed = value !== row.value;
     return `<div class="knob">
       <div class="knob-setting"><label for="knob-${esc(row.key)}">${esc(row.label)}</label>
@@ -163,6 +174,7 @@ function renderKnobs(rows) {
 }
 
 $("knobs").addEventListener("input", event => {
+  if (readOnly()) return;
   const input = event.target;
   const row = state?.params?.find(row => row.key === input.dataset.knob);
   if (!row) return;
@@ -377,6 +389,7 @@ function connect() {
 }
 
 async function post(url, body) {
+  if (readOnly()) return null;
   const headers = { "X-CSRF-Token": state?.csrf || "" };
   const options = { method: "POST", headers };
   if (body !== undefined) {
@@ -424,6 +437,7 @@ $("more-trades").addEventListener("click", () => {
 });
 
 $("pause").addEventListener("click", () => {
+  if (readOnly()) return;
   post("/api/pause", { paused: !state?.operator_pause });
 });
 
@@ -441,7 +455,7 @@ function liveAmount() {
 }
 
 $("live").addEventListener("click", () => {
-  if (state?.mode === "live") return;
+  if (readOnly() || state?.mode === "live") return;
   $("live-amount").value = "1";
   showLiveError("");
   $("live-dialog").showModal();
@@ -461,6 +475,7 @@ $("live-amount").addEventListener("keydown", (event) => {
 });
 
 $("live-approve").addEventListener("click", async () => {
+  if (readOnly()) return;
   const amount = liveAmount();
   if (amount === null) {
     showLiveError("Enter a whole dollar amount from $1 to $5,000.");
@@ -496,6 +511,7 @@ $("live-approve").addEventListener("click", async () => {
 });
 
 document.body.addEventListener("click", async (event) => {
+  if (readOnly()) return;
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
   if (target.dataset.block) {
@@ -522,6 +538,7 @@ setInterval(() => {
   }
 }, 1000);
 
+applyReadOnly();
 pull().catch(() => {});
 if (window.CST_REMOTE) {
   let polling = false;
