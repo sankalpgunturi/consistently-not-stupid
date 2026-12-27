@@ -2,18 +2,22 @@
 
 Permanent URL: https://consistently-not-stupid.sgunturi.workers.dev
 
-Cloudflare Workers serves the dashboard and stores the latest snapshot in a SQLite-backed Durable Object. The Python paper engine and its authoritative ledger run on `chitti-rc-personal` in `/opt/cst`, under the dedicated `cst` system user. The Mac services are disabled. `tools/publish_dashboard.py` requests the compact `/api/state?compact=true` response and publishes selected dashboard fields every five seconds and relays dashboard commands to the server’s loopback API. If publication stops for 30 seconds, the page shows stale data and refuses new commands. Cloudflare hosts the interface; systemd keeps the Python engine running independently of the Mac.
+Cloudflare Workers serves the dashboard and stores the latest snapshot in a SQLite-backed Durable Object. The Python paper engine and its authoritative ledger run on `chitti-rc-personal` in `/opt/cst`, under the dedicated `cst` system user. The Mac services are disabled. `tools/publish_dashboard.py` requests the compact `/api/state?compact=true` response and publishes selected dashboard fields every five seconds. If publication stops for 30 seconds, the page shows stale data. Cloudflare hosts the interface; systemd keeps the Python engine running independently of the Mac.
 
-Anyone with the URL can view the account and use the same controls as the local dashboard, per the owner's request. Browser mutations require the shared dashboard's CSRF token and reject foreign origins. The local CSRF token never leaves the engine host. Publication and command pickup use a separate Cloudflare secret. Remote commands expire after one minute and are reserved in the local ledger before execution, preventing a lost acknowledgment from repeating a reset or knob change. A crash after reservation can leave a command unexecuted; submitting a new action is the recovery.
+The public Worker is read-only. Anyone with the URL can view the account, equity curve, stats, trade history, positions, and current settings. Public visitors cannot pause, scan, reset, block, change knobs, close a position, or switch to live trading. `GET /api/state` does not include a CSRF or control token. Mutating `POST`, `PUT`, `PATCH`, and `DELETE` requests to `/api/*` are rejected with 403. Operator controls stay on the local dashboard, which still requires its own CSRF token and a loopback or bound host.
+
+The runner publishes snapshots to `POST /internal/snapshot` with the `PUBLISH_TOKEN` bearer secret. That authenticated path remains available. `/internal/commands` still requires the same secret and returns an empty queue, so leftover remote commands cannot run after this lockdown. The local CSRF token never leaves the engine host.
 
 ## Update the deployment
+
+The live Worker does not change until this build is deployed:
 
 ```sh
 python3 cloudflare/build.py
 npx wrangler deploy --config cloudflare/wrangler.jsonc
 ```
 
-The build copies only HTML, JavaScript and CSS. It fingerprints assets so an update loads the matching scripts. Reusing the Worker name preserves the URL.
+The build copies only HTML, JavaScript and CSS. It fingerprints assets so an update loads the matching scripts, and it marks the public page as remote and read-only. Reusing the Worker name preserves the URL.
 
 For a fresh machine, create `data/cloudflare-publisher.json` with `url` and a random `token`, restrict its permissions to 0600, and install that same token as the Worker's `PUBLISH_TOKEN` secret using `wrangler secret put`. This ignored file is read by the publisher; do not commit it.
 

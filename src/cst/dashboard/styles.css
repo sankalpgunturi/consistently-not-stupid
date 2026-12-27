@@ -54,6 +54,16 @@ h2 { font-size: 1.35rem; }
   padding: 28px 0 8px;
 }
 .top-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.read-only-badge {
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+html.read-only #live,
+html.read-only #pause,
+html.read-only #live-dialog { display: none; }
+html.read-only #read-only { display: inline; }
 .btn, .text-btn {
   border: 1px solid rgba(224, 181, 106, 0.45);
   background: #3a2e1d;
